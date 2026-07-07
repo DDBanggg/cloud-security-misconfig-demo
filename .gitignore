@@ -1,9 +1,7 @@
-.env
-.venv/
-__pycache__/
-*.pyc
-secrets/private_key.pem
-secrets/public_key.pem
-secrets/encrypted_aes_key.bin
-secrets/*.enc
-secrets/leaked-config.env
+.idea/
+.vscode/
+**/node_modules/
+**/dist/
+**/target/
+*.log
+.DS_Store
