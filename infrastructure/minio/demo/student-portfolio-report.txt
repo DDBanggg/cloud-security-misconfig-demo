@@ -1,0 +1,6 @@
+PORTTRACK STUDENT PORTFOLIO REPORT
+Student: student_demo
+Room: Investment Practice 2026
+Account value: 100,000,000 VND
+Holdings: FPT, VNM, HPG
+Risk note: This object is intentionally stored as readable plaintext.

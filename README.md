@@ -1,154 +1,80 @@
-# PortTrack
+# PortTrack Cloud Security Lab
 
-A web-based stock investment simulation platform designed for educational purposes.  
-Users can create or join investment rooms, receive virtual capital, trade stocks, and track portfolio performance over time. 
+PortTrack là ứng dụng mô phỏng đầu tư được cấu hình **cố ý không an toàn** để trình diễn 5 lỗi cloud phổ biến trên một luồng tấn công duy nhất. Lab chỉ dùng credentials giả và chỉ publish dịch vụ lên `127.0.0.1`.
 
----
+## Khởi động
 
-## Project Overview
+Yêu cầu: Docker Desktop đang chạy.
 
-This project simulates a real-world stock investment environment to help users practice portfolio management and investment strategies.
+```powershell
+docker compose up --build -d
+docker compose ps
+```
 
-Each user can:
-- create a room
-- join public or private rooms
-- receive virtual capital
-- buy and sell stocks
-- monitor profit/loss and portfolio growth
+Truy cập:
 
-The system is designed for academic projects and learning purposes.
+| Dịch vụ | URL |
+|---|---|
+| PortTrack Web | http://localhost:5173 |
+| Backend API | http://localhost:8081 |
+| MinIO API | http://localhost:9000 |
+| MinIO Console | http://localhost:9002 |
+| MySQL | `localhost:3306` |
 
----
+Tài khoản ứng dụng:
 
-## Main Features
+| Vai trò | Username | Password |
+|---|---|---|
+| Giảng viên | `lecturer_demo` | `Lecturer@123` |
+| Sinh viên | `student_demo` | `Student@123` |
 
-- User registration and login
-- Lecturer and student account roles
-- Create public/private investment rooms
-- Join existing rooms by room code
-- Virtual stock trading (BUY / SELL)
-- Portfolio management
-- Transaction history
-- Daily NAV tracking
-- Ranking and performance comparison
-- Submit a document link for each investment room
-- Room owners can open player submission links from the player management view
+MinIO dùng credentials cố ý bị lộ trong file `.env`.
 
-Lecturer accounts create and manage rooms. Student accounts join rooms and participate in trading activities.
+## Năm lỗi được mô phỏng
 
----
+1. **Rò rỉ dữ liệu:** bucket `porttrack-submissions` cho phép anonymous download; MySQL publish cổng host và backend dùng tài khoản root.
+2. **Chiếm tài khoản:** JWT sống 7 ngày, lưu trong `localStorage`, bị ghi nguyên token vào log và không thể revoke.
+3. **IAM kém:** người đăng ký tự chọn role `LECTURER`; backend dùng chung MinIO root account.
+4. **Lộ secrets:** `.env` nằm trực tiếp trong source tree; API `/api/debug/config` công khai database, MinIO và JWT credentials giả.
+5. **Không mã hóa:** frontend, backend, MySQL và MinIO giao tiếp không TLS; báo cáo được lưu plaintext, không dùng SSE.
 
-## Database Structure
+## Trình diễn
 
-Main tables:
-- `users`: manage user accounts and lecturer/student roles
-- `rooms`: manage investment rooms
-- `portfolios`: manage each user’s portfolio and submission link in a room
-- `portfolio_items`: stocks currently held
-- `transactions`: buy/sell history
-- `daily_nav_history`: daily portfolio value
+Chạy toàn bộ chuỗi:
 
----
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\demo.ps1
+```
 
-## Tech Stack
+Hoặc chạy riêng từng bước:
 
-### Frontend
-- React
-- HTML / CSS / JavaScript
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\demo.ps1 -Scenario 1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\demo.ps1 -Scenario 2
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\demo.ps1 -Scenario 3
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\demo.ps1 -Scenario 4
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\demo.ps1 -Scenario 5
+```
 
-### Backend
-- Spring Boot
-- Spring Data JPA
-- REST API
+Luồng đề xuất: mở PortTrack và thao tác như một website bình thường, đăng nhập `student_demo` để xem hoặc upload báo cáo, sau đó chạy script và mở MinIO Console để lần lượt phát hiện các cấu hình không an toàn.
 
-### Database
-- MySQL
+## Reset
 
-### Tools
-- Git / GitHub
-- VS Code 
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\reset.ps1
+```
 
----
-## Project structure
+Lệnh reset xóa volumes MySQL/MinIO, build lại image và tạo lại dữ liệu mẫu.
 
-PortTrack/
-├── CREATE_TABLE.TXT                     # Chứa lệnh SQL tạo database và các bảng
-├── Cấu trúc dữ liệu.txt                 # Giải thích chi tiết ý nghĩa các trường dữ liệu
-├── README.md                            # Thông tin giới thiệu chung về toàn bộ dự án
-│
-├── porttrack-backend/                   # THƯ MỤC BACKEND (SPRING BOOT)
-│   ├── .gitattributes                   # Cấu hình Git (xử lý lỗi dấu xuống dòng giữa Windows/Mac)
-│   ├── .gitignore                       # Chặn các file rác (thư mục target, log) không đưa lên Git
-│   ├── .mvn/wrapper/
-│   │   └── maven-wrapper.properties     # Cấu hình phiên bản Maven cụ thể cho dự án
-│   ├── mvnw                             # Script giúp chạy Maven trên Mac/Linux mà không cần cài đặt
-│   ├── mvnw.cmd                         # Script giúp chạy Maven trên Windows mà không cần cài đặt
-│   ├── pom.xml                          # File khai báo thư viện Java (Web, JPA, MySQL...)
-│   ├── src/main/java/com/musketeers/porttrack
-|   |   ├── PorttrackApplication.java  # File chạy chính (Main class) của Backend
-|   |   ├── config/           # Cấu hình toàn cục (Security, CORS...)
-|   |   ├── controller/       # Nơi tiếp nhận Request từ Frontend (API Endpoints)
-|   |   ├── dto/              # Data Transfer Object (Đối tượng giao tiếp với Frontend)
-|   |   │   ├── request/      # DTO hứng dữ liệu từ Frontend gửi lên
-|   |   │   └── response/     # DTO trả dữ liệu về cho Frontend
-|   |   ├── entity/           # Các Class ánh xạ 1-1 với bảng trong Database (MySQL)
-|   |   ├── exception/        # Bắt và xử lý lỗi tập trung (GlobalExceptionHandler)
-|   |   ├── repository/       # Giao tiếp với Database (Spring Data JPA)
-|   |   ├── security/         # Chứa lõi bảo mật (Bộ lọc JWT, CustomUserDetails...)
-|   |   ├── service/          # Chứa logic nghiệp vụ (Interfaces)
-|   |   │   └── impl/         # Triển khai chi tiết của Interfaces
-|   |   └── util/             # Các hàm tiện ích dùng chung (Format ngày tháng, String...)
-│   ├── src/main/resources/
-│   │   └── application.properties       # Cấu hình ứng dụng lấy từ biến môi trường
-│   └── src/test/.../PorttrackApplicationTests.java  # File dành để viết code tự động kiểm thử (Unit Test)
-│
-└── porttrack-frontend/                  # THƯ MỤC FRONTEND (REACTJS + VITE)
-    ├── .gitignore                       # Chặn thư mục node_modules siêu nặng không đẩy lên Git
-    ├── README.md                        # Hướng dẫn cách cài đặt và chạy Frontend
-    ├── eslint.config.js                 # Cấu hình "cảnh sát" kiểm tra lỗi cú pháp và chuẩn format code
-    ├── index.html                       # File HTML gốc duy nhất, chứa thẻ <div id="root">
-    ├── package-lock.json                # "Khóa" chính xác phiên bản của từng thư viện đang dùng
-    ├── package.json                     # Khai báo tên dự án, thư viện (react, axios...) và lệnh chạy (npm run dev)
-    ├── public/
-    │   ├── favicon.svg                  # Icon nhỏ hiển thị trên tab của trình duyệt
-    │   └── icons.svg                    # File gom các icon vector (SVG) dùng chung cho trang web
-    ├── src/
-    │   ├── App.css                      # CSS định dạng riêng cho Component App
-    │   ├── App.tsx                      # Component React mẹ, chứa khung sườn giao diện
-    │   ├── index.css                    # CSS áp dụng chung cho toàn bộ trang web
-    │   ├── main.tsx                     # Điểm vào đầu tiên, nhúng code React vào index.html
-    │   └── assets/                      # Thư mục chứa tài nguyên hình ảnh
-    │       ├── hero.png                 # Ảnh minh họa/banner có thể dùng cho trang chủ
-    │       └── logo.png                 # Logo PortTrack
-    ├── tsconfig.app.json                # Cấu hình TypeScript dành riêng cho code giao diện React
-    ├── tsconfig.json                    # Cấu hình TypeScript tổng quát cho toàn dự án
-    ├── tsconfig.node.json               # Cấu hình TypeScript dành cho môi trường build (Vite/Node)
-    └── vite.config.ts                   # File cấu hình công cụ đóng gói Vite (chỉnh port, plugin...)
+## Cấu trúc
 
+```text
+backend/          Spring Boot API, JWT và MinIO client
+frontend/         Giao diện React nguyên bản của PortTrack
+infrastructure/   MySQL schema, MinIO policy và dữ liệu mẫu
+scripts/          Demo attack flow và reset
+docker-compose.yml
+.env              Demo-only leaked secrets
+```
 
-Lưu ý: Khi code màn nào hay chức năng nào thì cần phải chia folder và sắp xếp thật hợp lí vị trí file
-
-## How to run
-**1. Khởi động Backend (Spring Boot)**
-- Mở Terminal, di chuyển vào thư mục `cd porttrack-backend`
-- Đảm bảo đã cài Java 17, tạo schema và thiết lập `DB_PASSWORD`, `JWT_SECRET`.
-- Chạy lệnh:
-  - Windows: `.\mvnw spring-boot:run` hoặc run file app
-  - Mac/Linux: `./mvnw spring-boot:run`
-- Server sẽ chạy tại: `http://localhost:8081`
-
-**2. Khởi động Frontend (ReactJS + Vite)**
-- Mở một Terminal khác, di chuyển vào thư mục `cd porttrack-frontend`
-- Cài đặt thư viện (chỉ chạy lần đầu): `npm install`, `npm install axios react-router-dom`
-
-- Khởi động giao diện: `npm run dev`
-- Truy cập trình duyệt tại: `http://localhost:5173`
-
-**3. Cách test gọi API giá
-- `cd test-mqtt-stock`
-- `node test-current-price.js`
-
-## Deployment
-
-Deployment configuration and environment variables are documented in
-[`DEPLOYMENT.md`](DEPLOYMENT.md).
+> Không deploy lab lên Internet và không thay credentials giả bằng credentials thật.
