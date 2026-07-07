@@ -1,80 +1,89 @@
 services:
-  web:
-    build: ./app
-    container_name: nmattt-web
-    ports:
-      - "5000:5000"
+  mysql:
+    image: mysql:8.4
     environment:
-      APP_MODE: fixed
-      DB_HOST: postgres
-      DB_PORT: "5432"
-      DB_NAME: cloud_lab
-      DB_USER: app_user
-      DB_PASSWORD: postgres123
-      MINIO_ENDPOINT: minio:9000
-      MINIO_PUBLIC_ENDPOINT: localhost:9000
-      MINIO_ACCESS_KEY: minioadmin
-      MINIO_SECRET_KEY: minioadmin123
-      MINIO_BUCKET: public-customer-data
-      SECRET_MODE: encrypted
-    volumes:
-      - ./secrets:/run/demo-secrets:ro
-    depends_on:
-      - postgres
-      - minio
-    networks:
-      - cloud-lab
-
-  postgres:
-    image: postgres:16-alpine
-    container_name: nmattt-postgres
-    environment:
-      POSTGRES_DB: cloud_lab
-      POSTGRES_USER: app_user
-      POSTGRES_PASSWORD: postgres123
+      MYSQL_DATABASE: ${MYSQL_DATABASE}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:3306:3306"
     volumes:
-      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
-    networks:
-      - cloud-lab
+      - mysql-data:/var/lib/mysql
+      - ./infrastructure/mysql/init.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-p${MYSQL_ROOT_PASSWORD}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
 
   minio:
-    image: minio/minio:RELEASE.2025-04-22T22-12-26Z
-    container_name: nmattt-minio
+    image: quay.io/minio/minio:RELEASE.2025-04-22T22-12-26Z
     command: server /data --console-address ":9001"
     environment:
-      MINIO_ROOT_USER: minioadmin
-      MINIO_ROOT_PASSWORD: minioadmin123
-      APP_MODE: fixed
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
     ports:
-      - "9000:9000"
-      - "9002:9001"
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9002:9001"
     volumes:
       - minio-data:/data
-    networks:
-      - cloud-lab
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
 
   minio-init:
-    image: minio/mc:RELEASE.2025-04-16T18-13-26Z
-    container_name: nmattt-minio-init
+    image: quay.io/minio/mc:RELEASE.2025-04-16T18-13-26Z
     depends_on:
-      - minio
-    entrypoint: /bin/sh
-    command: /scripts/init-buckets.sh
+      minio:
+        condition: service_healthy
     environment:
-      MINIO_ROOT_USER: minioadmin
-      MINIO_ROOT_PASSWORD: minioadmin123
-      APP_MODE: fixed
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
     volumes:
-      - ./minio/init-buckets.sh:/scripts/init-buckets.sh:ro
-      - ./minio/sample-data:/sample-data:ro
-    networks:
-      - cloud-lab
+      - ./infrastructure/minio:/bootstrap:ro
+    entrypoint: ["/bin/sh", "/bootstrap/init.sh"]
+    restart: "no"
 
-networks:
-  cloud-lab:
-    driver: bridge
+  backend:
+    build: ./backend
+    environment:
+      DB_URL: jdbc:mysql://mysql:3306/${MYSQL_DATABASE}?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
+      DB_USERNAME: root
+      DB_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_EXPIRATION_MS: 604800000
+      FRONTEND_ORIGINS: http://localhost:5173
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_PUBLIC_URL: http://localhost:9000
+      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER}
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD}
+      MINIO_BUCKET: porttrack-submissions
+      DEMO_LECTURER_USERNAME: ${DEMO_LECTURER_USERNAME}
+      DEMO_LECTURER_PASSWORD: ${DEMO_LECTURER_PASSWORD}
+      DEMO_STUDENT_USERNAME: ${DEMO_STUDENT_USERNAME}
+      DEMO_STUDENT_PASSWORD: ${DEMO_STUDENT_PASSWORD}
+    ports:
+      - "127.0.0.1:8081:8081"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8081/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "127.0.0.1:5173:80"
+    depends_on:
+      backend:
+        condition: service_healthy
 
 volumes:
+  mysql-data:
   minio-data:
